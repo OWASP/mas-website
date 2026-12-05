@@ -22,7 +22,9 @@
       // Set *default* container specific settings.json values on container create.
       "settings": {
         "terminal.integrated.shell.linux": "/bin/bash",
-        "debug.javascript.usePreview": false
+        "debug.javascript.usePreview": false,
+        // venv is created by runMasWebsite.sh; used by the debug configurations in .vscode/launch.json
+        "python.defaultInterpreterPath": "/workspace/mas-website/venv/bin/python"
       },
 
       // Add the IDs of extensions you want installed when the container is created.
