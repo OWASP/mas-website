@@ -6,7 +6,7 @@
             // MASTG/MASVS/MASWE files into docs/, so two servers break each other.
             "label": "Stop MkDocs server",
             "type": "shell",
-            "command": "pkill -f '(bin/|-m )mkdocs serve' || true",
+            "command": "${workspaceFolder}/.devcontainer/stopMasWebsite.sh",
             "windows": {
                 "command": "exit 0"
             },
