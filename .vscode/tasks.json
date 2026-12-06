@@ -1,0 +1,19 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            // Only one MkDocs server can run at a time: each build re-copies the
+            // MASTG/MASVS/MASWE files into docs/, so two servers break each other.
+            "label": "Stop MkDocs server",
+            "type": "shell",
+            "command": "${workspaceFolder}/.devcontainer/stopMasWebsite.sh",
+            "windows": {
+                "command": "exit 0"
+            },
+            "presentation": {
+                "reveal": "silent"
+            },
+            "problemMatcher": []
+        }
+    ]
+}
