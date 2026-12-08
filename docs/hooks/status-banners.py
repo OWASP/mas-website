@@ -12,6 +12,7 @@ import github_api
 import requests
 from html import escape
 from lxml import etree
+from create_dynamic_tables import PROFILE_PAGES
 log = logging.getLogger('mkdocs')
 
 CWE_CATALOG_URL = 'https://cwe.mitre.org/data/xml/cwec_latest.xml.zip'
@@ -54,9 +55,9 @@ def download_cwe_titles():
 
     return {
         weakness.get('ID'): weakness.get('Name')
-        for weakness in root.iter()
-        if weakness.tag.rsplit('}', 1)[-1] == 'Weakness'
-        and weakness.get('ID')
+        # The namespace wildcard also skips comments, whose tag is not a string
+        for weakness in root.iter('{*}Weakness')
+        if weakness.get('ID')
         and weakness.get('Name')
     }
 
@@ -163,7 +164,12 @@ def get_maswe_placeholder_banner(meta, config):
 def get_tests_placeholder_banner(meta):
     id = meta.get('id')
     note = meta.get('note', None)
-    weakness = meta.get('weakness', None)
+    weaknesses = meta.get('maswe') or []
+    weaknesses_line = ""
+    if weaknesses:
+        refs = ", ".join(f"@{weakness}" for weakness in weaknesses)
+        label = "weakness" if len(weaknesses) == 1 else "weaknesses"
+        weaknesses_line = f"For more details, check the associated {label}: {refs}\n"
 
     banner = f"""
 !!! warning "Placeholder MASTG-TEST"
@@ -179,8 +185,7 @@ def get_tests_placeholder_banner(meta):
 
 {note}
 
-For more details, check the associated weakness: @{weakness}
-
+{weaknesses_line}
 """
     return banner
 
@@ -297,6 +302,23 @@ def get_demos_deprecated_banner(meta):
     Please check the following demos that cover this demo:
 
 {covered_by_section}
+"""
+    return banner
+
+def get_demos_attack_banner():
+    banner = """
+!!! warning "Attacker App Disclaimer"
+
+    This demo includes an attacker app. It's provided by the OWASP MAS project for educational and testing purposes only, to help developers and security testers understand how a weakness can be exploited and to verify that mitigations are effective.
+
+    The attacker app is harmless by design. It only uses public, documented platform APIs and the permissions or special access that the user explicitly grants. It doesn't exploit vulnerabilities in the operating system or in apps other than the demo's sample app, and it doesn't use hidden APIs or privilege escalation. It doesn't persist, hide itself, or send data off the device. Its results are only shown in the app or in its logs.
+
+    It is possible that Google Play Protect or other security software flags the app as a potentially harmful app; this is normal.
+
+    - **Only use test data:** When using the demo's sample app, make sure you only use dummy data. Do not add any sensitive data to any of the demo apps.
+    - **Only use test devices:** install the attacker app only on devices and emulators that you own or are authorized to test on. Never install it on devices used for personal or production purposes. When finished, disable or uninstall the app, and revoke any permissions or special access you granted, such as accessibility services or overlay permissions.
+    - **Only allowed for authorized use:** using these techniques against apps, devices, or users without explicit authorization may be illegal. Check the laws that apply to you before using any MASTG material, and see our [Code of Conduct](https://github.com/OWASP/mastg/blob/master/.github/CODE_OF_CONDUCT.md).
+    - **No liability:** the material is provided "as is", without warranty of any kind. OWASP, the MAS project, and its contributors aren't responsible for any misuse of this material or for any damage resulting from its use.
 """
     return banner
 
@@ -447,6 +469,22 @@ def get_techniques_deprecated_banner(meta):
 """
     return banner
 
+def get_no_mastg_test_banner():
+    banner = """
+??? info "How to proceed when no MASTG TEST exists"
+
+    The MASTG does not yet provide dedicated tests for every MASWE. Defining a weakness and defining a reliable, reproducible way to test for it are different tasks, and some areas require extensive research, validation, or refinement before they can be captured as formal MASTG TESTs. The guide also evolves continuously as platforms, frameworks, and testing techniques change.
+
+    Even when no dedicated MASTG TEST exists, you can still assess the weakness.
+
+    1. **Start with the MASWE:** Review its "Modes of Introduction" to understand the concrete conditions that may introduce the weakness and what should be tested.
+
+    2. **Check related MASTG content:** Look at similar or related existing MASTG TESTs, as they can provide useful testing patterns, structure, and inspiration for designing a new test. Also consult relevant MASTG KNOW, TECH, and TOOL entries, together with the official mobile platform documentation, to understand the topic and identify suitable testing techniques.
+
+    3. **Contribute back:** If you develop a reliable testing procedure, consider [contributing](https://mas.owasp.org/contributing/) a new MASTG TEST and a MASTG DEMO so others can reuse it.
+"""
+    return banner
+
 def get_maswe_requirement_banner(meta):
     requirement = meta.get('requirement', '')
 
@@ -534,6 +572,9 @@ def on_page_markdown(markdown, page, config, **kwargs):
 
     banners = []
 
+    if path == "MASWE/index.md" or path in PROFILE_PAGES:
+        banners.append(get_no_mastg_test_banner())
+
     if "MASWE/" in path:
         if page.meta.get('requirement'):
             banners.append(get_maswe_requirement_banner(page.meta))
@@ -589,6 +630,8 @@ def on_page_markdown(markdown, page, config, **kwargs):
             banners.append(get_demos_deprecated_banner(page.meta))
         if page.meta.get('status') == 'placeholder':
             banners.append(get_demos_placeholder_banner(page.meta))
+        if page.meta.get('kind') == 'attack':
+            banners.append(get_demos_attack_banner())
 
     if "MASTG/best-practices/" in path:
         if page.meta.get('status') == 'deprecated':
