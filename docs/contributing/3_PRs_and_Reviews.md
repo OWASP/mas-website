@@ -32,7 +32,7 @@ Next, if you'd like to work on the issue, you request to be assigned to it. You 
 
 - The target branch should be `master` or `main`.
 - If your PR closes an issue, write ["Closes `#<issue-id>`"](https://docs.github.com/en/issues/tracking-your-work-with-issues/linking-a-pull-request-to-an-issue) at the beginning of the PR description.
-- Follow our [style guide](5_Style_Guide.md) when writing content.
+- Follow our [style guide](writing-content/technical-writing.md) when writing content.
 - **Self-review** your changes locally and in GitHub.
 
 Next, you can request a review as described in the next section.
@@ -61,7 +61,7 @@ Once a review is requested, it will be reviewed by one of our maintainers or con
 [:simple-github: Review PRs](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/reviewing-changes-in-pull-requests/about-pull-request-reviews) and also gain contributions.
 
 - Request to be assigned to PRs that match your expertise.
-- Be sure to follow our [style guide](5_Style_Guide.md) when reviewing content.
+- Be sure to follow our [style guide](writing-content/technical-writing.md) when reviewing content.
 
 If you'd like to review an open PR, please follow these steps:
 

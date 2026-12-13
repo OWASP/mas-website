@@ -188,6 +188,11 @@ def skill_guides(skills):
             raise ValueError(f'{file}: expected an H1 heading after the front matter')
         skill_url = f'{MASTG_SOURCE}/.agents/skills/{skill}/SKILL.md'
         body = body.lstrip('\n')  # Keep the indentation of a leading code fence.
+        # The old guides covered both topics. Keep a way to reach the sections that moved.
+        if filename == 'markdown-writing.md':
+            body = 'For writing style, see [Technical Writing](technical-writing.md#owasp-mas-style-guide-rules).\n\n' + body
+        elif filename == 'technical-writing.md':
+            body = 'For Markdown formatting, see [Style and Formatting for MASTG Markdown Files](markdown-writing.md).\n\n' + body
         yield path.as_posix(), filename, f'''{heading}
 
 !!! info "About These Guidelines"
@@ -237,7 +242,8 @@ def rewrite_guide_links(content, path, pages, repo):
 def structure_writing_guides(mastg_repo_dir, docs_dir):
     source = mastg_repo_dir / '.agents' / 'skills'
     # Choose one source per checkout so a legacy file can't republish an internal skill.
-    if source.is_dir():
+    using_skills = source.is_dir()
+    if using_skills:
         guides = skill_guides(source)
     else:
         source = mastg_repo_dir / '.github' / 'instructions'
@@ -272,9 +278,15 @@ def structure_writing_guides(mastg_repo_dir, docs_dir):
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_text(rewrite_guide_links(content, path, pages, mastg_repo_dir), encoding='utf-8')
 
-    template = Path(__file__).parents[2] / 'templates' / 'writing-content.md'
+    templates = Path(__file__).parents[2] / 'templates'
+    if not using_skills:
+        # The original Style Guide lives in mas-website until OWASP/mas-website#122.
+        shutil.copyfile(templates / 'legacy-style-guide.md', destination / 'technical-writing.md')
+        pages['templates/legacy-style-guide.md'] = 'technical-writing.md'
+        links['General Guidelines'].append('- [Style Guide](technical-writing.md)')
+
     sections = [f'### {name}\n\n' + '\n'.join(sorted(items)) for name, items in links.items() if items]
-    index = template.read_text(encoding='utf-8').replace('<!-- guides -->', '\n\n'.join(sections))
+    index = (templates / 'writing-content.md').read_text(encoding='utf-8').replace('<!-- guides -->', '\n\n'.join(sections))
     (destination / 'index.md').write_text(index, encoding='utf-8')
     return {filename: path for path, filename in pages.items()}
 

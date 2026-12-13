@@ -12,7 +12,7 @@ Use these guidelines to write and review content for the Mobile Application Secu
 2. Review the examples linked in each guide.
 3. Check the required sections and metadata.
 4. Test your content, especially demos and scripts.
-5. Follow the [Style Guide](https://mas.owasp.org/contributing/5_Style_Guide/).
+5. Follow the [Style Guide](technical-writing.md).
 
 ## Getting Help
 

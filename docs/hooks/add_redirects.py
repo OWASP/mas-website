@@ -24,26 +24,41 @@ WRITING_GUIDE_REDIRECTS = {
     'porting-mastg-v1-tests-to-v2.instructions.md': 'porting-mastg-v1-tests-to-v2.md',
 }
 
-# mkdocs-redirects keeps the fragment. Some old headings are now links or have new IDs.
+# mkdocs-redirects keeps the fragment. Group old IDs by their current heading or link.
 WRITING_GUIDE_ANCHORS = {
     f'{WRITING_GUIDES}/markdown-writing.md': {
-        'markdown-content-rules': '#workflow',
-        'validation-requirements': '#workflow',
-        'comments': '#mkdocs-admonitions',
-        'scannability': 'a[href$="/5_Style_Guide/#basic-principles"]',
-        'content-length-and-organization': 'a[href$="/5_Style_Guide/#amount-of-content"]',
-        'timeliness': 'a[href$="/5_Style_Guide/#timeliness-of-content"]',
-        'gender-neutrality': 'a[href$="/5_Style_Guide/#gender-neutrality"]',
-        'contractions': 'a[href$="/5_Style_Guide/#contractions"]',
-        'plurals': 'a[href$="/5_Style_Guide/#plurals"]',
-        'standardization': 'a[href$="/5_Style_Guide/#standardization"]',
-        'abbreviations': 'a[href$="/5_Style_Guide/#abbreviations"]',
-        'punctuation-and-typographic-conventions': 'a[href$="/5_Style_Guide/#6-punctuation-conventions"]',
-        'technical-terms': 'a[href$="/5_Style_Guide/#technical-terms"]',
-        'lint-friendly-whitespace-and-quotes': '#language-and-conventions + ul a[href$="/.markdownlint.jsonc"]',
+        '#workflow': ('markdown-content-rules', 'validation-requirements', 'lint-friendly-whitespace-and-quotes'),
+        '#mkdocs-admonitions': ('comments',),
+        '#references-within-the-guide': ('in-project-identifiers',),
+        '#web-links': ('references-section-links',),
+        'a[href$="technical-writing/#owasp-mas-style-guide-rules"]': (
+            'writing-style-and-tone', 'scannability', 'technical-writing-resources',
+            'content-length-and-organization', 'timeliness', 'gender-neutrality',
+            'language-and-conventions', 'contractions', 'plurals', 'standardization',
+            'abbreviations', 'punctuation-and-typographic-conventions', 'technical-terms',
+        ),
+    },
+    f'{WRITING_GUIDES}/technical-writing.md': {
+        '#technical-writing': ('style-guide',),
+        '#fundamental-asd-ste100-rules': ('basic-principles', 'gender-neutrality'),
+        '#timeliness': ('timeliness-of-content',),
+        '#owasp-mas-style-guide-rules': (
+            '1-how-to-write-content', 'amount-of-content', 'use-short-pages',
+            'for-very-large-sections-of-information', 'content-for-the-digital-platform-versus-for-print',
+            'audience', 'context-and-orientation', 'write-so-people-will-read-with-joy',
+            'effective-use-of-lists', 'numbering-conventions', '2-language',
+            'american-spelling-and-terminology', 'plurals', 'title-capitalization', 'standardization',
+            'contractions', 'abbreviations', 'referencing-android-versions', 'addressing-the-reader-in-test-cases',
+            '6-punctuation-conventions', 'lowercase-or-capital-letter-after-a-colon', 'serial-comma-use',
+            'quote-marks-and-apostrophes', 'technical-terms',
+        ),
+        'a[href$="markdown-writing/"]': (
+            '3-external-references', 'web-links', 'books-and-papers', '4-references-within-the-guide',
+            '5-insert-pictures', '7-comments', '8-code-and-shell-commands', 'in-text-keywords', 'navigation',
+        ),
     },
     f'{WRITING_GUIDES}/mastg-demo-tooling/frida.md': {
-        'inspiration': '#reusing-external-frida-code',
+        '#reusing-external-frida-code': ('inspiration',),
     },
 }
 
@@ -55,19 +70,18 @@ def on_page_content(html, page, **kwargs):
         return html
 
     soup = BeautifulSoup(html, 'html.parser')
-    for old, selector in aliases.items():
-        if soup.find(id=old):
-            continue  # The original heading is still present in the legacy guide.
+    for selector, old_ids in aliases.items():
+        missing = [old for old in old_ids if not soup.find(id=old)]
+        if not missing:
+            continue  # The legacy guide still has its original headings.
         target = soup.select_one(selector)
         if target is None:
-            raise ValueError(f'{guide}#{old}: missing anchor target {selector}')
-        if target.has_attr('id'):
+            raise ValueError(f'{guide}#{missing[0]}: missing anchor target {selector}')
+        for old in missing:
             target.insert(0, soup.new_tag('span', id=old))
-        else:
-            target['id'] = old
-    # MkDocs collects IDs for internal link validation before this hook runs.
-    if page.present_anchor_ids is not None:
-        page.present_anchor_ids.update(aliases)
+        # MkDocs collects IDs for internal link validation before this hook runs.
+        if page.present_anchor_ids is not None:
+            page.present_anchor_ids.update(missing)
     return str(soup)
 
 
@@ -122,11 +136,13 @@ def on_pre_build(config):
     # and now lives in its own top-level "MAS Profiles" navigation section (docs/Profiles).
     redirects_dict["MASTG/0x03b-Testing-Profiles.md"] = "Profiles/index.md"
 
-    for old, new in WRITING_GUIDE_REDIRECTS.items():
+    guides = {f'{WRITING_GUIDES}/{old}': new for old, new in WRITING_GUIDE_REDIRECTS.items()}
+    guides['contributing/5_Style_Guide.md'] = 'technical-writing.md'
+    for old, new in guides.items():
         # mkdocs-redirects only warns about missing targets, leaving published links broken.
         if new not in config['extra']['writing_sources']:
             raise ValueError(f'Writing guide redirect from {old} needs a published target: {new}')
-        redirects_dict[f'{WRITING_GUIDES}/{old}'] = f'{WRITING_GUIDES}/{new}'
+        redirects_dict[old] = f'{WRITING_GUIDES}/{new}'
 
     # Ensure the 'redirects' plugin is present
     plugin = config['plugins'].get("redirects")

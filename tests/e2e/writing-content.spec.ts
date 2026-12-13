@@ -15,7 +15,14 @@ test('old Markdown fragments still target the corresponding heading or style lin
   await expect(page.locator('article #comments')).toHaveCount(1);
   await expect(page.locator('article h2#comments, article h2#mkdocs-admonitions:has(#comments)')).toBeVisible();
   await expect(page.locator('article #contractions')).toHaveCount(1);
-  await expect(page.locator('article h3#contractions, article a#contractions[href$="#contractions"]')).toBeVisible();
+  await expect(page.locator('article h3#contractions, article a[href*="technical-writing/"]:has(#contractions)')).toBeVisible();
+});
+
+test('the original Style Guide URL opens the shared writing guide', async ({ page }) => {
+  await page.goto('/contributing/5_Style_Guide/#contractions');
+  await expect(page).toHaveURL(`${guides}technical-writing/#contractions`);
+  await expect(page.locator('article #contractions')).toHaveCount(1);
+  await expect(page.locator('article h3#contractions, article h2#owasp-mas-style-guide-rules:has(#contractions)')).toBeVisible();
 });
 
 test('old guide links preserve the section and let readers edit the source', async ({ page }) => {
