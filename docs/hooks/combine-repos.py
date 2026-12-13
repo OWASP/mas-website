@@ -5,6 +5,8 @@ import logging
 import os
 import re
 
+from mkdocs.utils import meta
+
 log = logging.getLogger('mkdocs')
 
 def on_pre_build(config):
@@ -12,6 +14,7 @@ def on_pre_build(config):
     docs_dir = Path("docs")
 
     mastg_repo = structure_mastg(docs_dir)
+    config['extra']['writing_sources'] = structure_writing_guides(mastg_repo, docs_dir)
     maswe_repo = structure_maswe(docs_dir)
     masvs_repo = structure_masvs(docs_dir)
 
@@ -156,10 +159,17 @@ def structure_mastg(docs_dir):
         ("Document/", "")
     ])
 
-    # Copy MASTG writing guidelines to contributing section
-    instructions_src = mastg_repo_dir / ".github" / "instructions"
+    return mastg_repo_dir
+
+
+def structure_writing_guides(mastg_repo_dir, docs_dir):
     instructions_dest = docs_dir / "contributing" / "writing-content"
-    
+    skills = mastg_repo_dir / ".agents" / "skills"
+    if (skills / "index.md").is_file():
+        return copy_skill_guides(skills, instructions_dest)
+
+    # The website also builds MASTG revisions from before the skills migration.
+    instructions_src = mastg_repo_dir / ".github" / "instructions"
     if instructions_src.exists():
         log.info(f"Copying MASTG writing guidelines from {instructions_src} to {instructions_dest}")
         clean_and_copy(instructions_src, instructions_dest)
@@ -179,8 +189,52 @@ def structure_mastg(docs_dir):
     else:
         log.warning(f"Instructions directory not found at {instructions_src}")
 
-    return mastg_repo_dir
+    return {}
 
+
+def copy_skill_guides(skills, destination):
+    # These guides moved to different skill names or became shared references.
+    aliases = {
+        'markdown-writing/SKILL.md': ('markdown', 'Style and Formatting for MASTG Markdown Files'),
+        'mastg-demo-tooling/references/frida.md': ('mastg-frida-scripts', 'Writing Frida scripts for MASTG demos'),
+        'mastg-demo-tooling/references/frooky.md': ('mastg-frooky-hooks', 'Writing MASTG Frooky Hook Configurations'),
+        'mastg-demo-tooling/references/mitmproxy.md': ('mastg-mitmproxy-scripts', 'Writing mitmproxy Python scripts for MASTG demos'),
+        'mastg-demo-tooling/references/radare2.md': ('mastg-r2-scripts', 'Writing r2 scripts (radare2) for MASTG demos'),
+    }
+    # Only the guides linked from Writing Content are public, not every repository skill.
+    index = (skills / 'index.md').read_text(encoding='utf-8')
+    pages = {'index.md': 'index.md'}
+    for path in re.findall(r'\]\(([\w-]+/(?:SKILL|references/[\w-]+)\.md)\)', index):
+        slug = aliases[path][0] if path in aliases else Path(path).parent.name
+        pages[path] = f'{slug}.instructions.md'
+
+    if destination.exists():
+        shutil.rmtree(destination)
+    destination.mkdir(parents=True)
+    repo_url = 'https://github.com/OWASP/mastg/blob/master'
+    for path, filename in pages.items():
+        content, _ = meta.get_data((skills / path).read_text(encoding='utf-8'))
+        for target, output in pages.items():
+            link = Path(os.path.relpath(target, Path(path).parent)).as_posix()
+            content = content.replace(f']({link})', f']({output})')
+        content = content.replace('](../../../', f']({repo_url}/')
+        if path != 'index.md':
+            if path in aliases:
+                content = f'# {aliases[path][1]}\n\n{content}'
+            title, _, body = content.partition('\n')
+            skill_url = f'{repo_url}/.agents/skills/{path.split("/")[0]}/SKILL.md'
+            content = f'''{title}
+
+!!! info "About These Guidelines"
+    These guidelines are intended for contributors and maintainers of the OWASP MASTG.
+
+    They are also available as an [Agent Skill](https://agentskills.io/what-are-skills), allowing AI coding agents to follow the same instructions and conventions when contributing to the project.
+
+    You can find the original skill in the [MASTG repository]({skill_url}).
+
+{body.lstrip()}'''
+        (destination / filename).write_text(content, encoding='utf-8')
+    return {filename: f'.agents/skills/{path}' for path, filename in pages.items()}
 
 
 def locate_external_repo(repo_name):
