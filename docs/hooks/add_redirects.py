@@ -2,6 +2,75 @@ import os
 import mkdocs.plugins
 from pathlib import Path
 
+from bs4 import BeautifulSoup
+
+WRITING_GUIDES = 'contributing/writing-content'
+
+# Only URLs published before the skills migration need redirects.
+WRITING_GUIDE_REDIRECTS = {
+    'markdown.instructions.md': 'markdown-writing.md',
+    'mastg-apps.instructions.md': 'mastg-apps.md',
+    'mastg-best-practice.instructions.md': 'mastg-best-practice.md',
+    'mastg-demo.instructions.md': 'mastg-demo.md',
+    'mastg-frida-scripts.instructions.md': 'mastg-demo-tooling/frida.md',
+    'mastg-frooky-hooks.instructions.md': 'mastg-demo-tooling/frooky.md',
+    'mastg-knowledge.instructions.md': 'mastg-knowledge.md',
+    'mastg-mitmproxy-scripts.instructions.md': 'mastg-demo-tooling/mitmproxy.md',
+    'mastg-r2-scripts.instructions.md': 'mastg-demo-tooling/radare2.md',
+    'mastg-rules.instructions.md': 'mastg-rules.md',
+    'mastg-techniques.instructions.md': 'mastg-techniques.md',
+    'mastg-test.instructions.md': 'mastg-test.md',
+    'mastg-tools.instructions.md': 'mastg-tools.md',
+    'porting-mastg-v1-tests-to-v2.instructions.md': 'porting-mastg-v1-tests-to-v2.md',
+}
+
+# mkdocs-redirects keeps the fragment. Some old headings are now links or have new IDs.
+WRITING_GUIDE_ANCHORS = {
+    f'{WRITING_GUIDES}/markdown-writing.md': {
+        'markdown-content-rules': '#workflow',
+        'validation-requirements': '#workflow',
+        'comments': '#mkdocs-admonitions',
+        'scannability': 'a[href$="/5_Style_Guide/#basic-principles"]',
+        'content-length-and-organization': 'a[href$="/5_Style_Guide/#amount-of-content"]',
+        'timeliness': 'a[href$="/5_Style_Guide/#timeliness-of-content"]',
+        'gender-neutrality': 'a[href$="/5_Style_Guide/#gender-neutrality"]',
+        'contractions': 'a[href$="/5_Style_Guide/#contractions"]',
+        'plurals': 'a[href$="/5_Style_Guide/#plurals"]',
+        'standardization': 'a[href$="/5_Style_Guide/#standardization"]',
+        'abbreviations': 'a[href$="/5_Style_Guide/#abbreviations"]',
+        'punctuation-and-typographic-conventions': 'a[href$="/5_Style_Guide/#6-punctuation-conventions"]',
+        'technical-terms': 'a[href$="/5_Style_Guide/#technical-terms"]',
+        'lint-friendly-whitespace-and-quotes': '#language-and-conventions + ul a[href$="/.markdownlint.jsonc"]',
+    },
+    f'{WRITING_GUIDES}/mastg-demo-tooling/frida.md': {
+        'inspiration': '#reusing-external-frida-code',
+    },
+}
+
+
+def on_page_content(html, page, **kwargs):
+    guide = page.file.src_uri
+    aliases = WRITING_GUIDE_ANCHORS.get(guide)
+    if not aliases:
+        return html
+
+    soup = BeautifulSoup(html, 'html.parser')
+    for old, selector in aliases.items():
+        if soup.find(id=old):
+            continue  # The original heading is still present in the legacy guide.
+        target = soup.select_one(selector)
+        if target is None:
+            raise ValueError(f'{guide}#{old}: missing anchor target {selector}')
+        if target.has_attr('id'):
+            target.insert(0, soup.new_tag('span', id=old))
+        else:
+            target['id'] = old
+    # MkDocs collects IDs for internal link validation before this hook runs.
+    if page.present_anchor_ids is not None:
+        page.present_anchor_ids.update(aliases)
+    return str(soup)
+
+
 # Lower priority so it runs after the restructure scripts
 @mkdocs.plugins.event_priority(-10)
 def on_pre_build(config):
@@ -52,6 +121,12 @@ def on_pre_build(config):
     # page, a usage-guidance page, and one page per profile (L1, L2, R, P),
     # and now lives in its own top-level "MAS Profiles" navigation section (docs/Profiles).
     redirects_dict["MASTG/0x03b-Testing-Profiles.md"] = "Profiles/index.md"
+
+    for old, new in WRITING_GUIDE_REDIRECTS.items():
+        # mkdocs-redirects only warns about missing targets, leaving published links broken.
+        if new not in config['extra']['writing_sources']:
+            raise ValueError(f'Writing guide redirect from {old} needs a published target: {new}')
+        redirects_dict[f'{WRITING_GUIDES}/{old}'] = f'{WRITING_GUIDES}/{new}'
 
     # Ensure the 'redirects' plugin is present
     plugin = config['plugins'].get("redirects")

@@ -46,9 +46,9 @@ def on_pre_page(page, config, files):
     src_path = page.file.src_uri
 
     if src_path.startswith('contributing/writing-content/'):
-        filename = src_path.rsplit('/', 1)[-1]
-        source = config['extra']['writing_sources'].get(filename, f'.github/instructions/{filename}')
-        page.edit_url = '' if filename == 'index.md' else f'{edit_url_mastg}{source}'
+        guide = src_path.removeprefix('contributing/writing-content/')
+        source = config['extra']['writing_sources'].get(guide)
+        page.edit_url = f'{edit_url_mastg}{source}' if source else ''
         return page
 
     if src_path.startswith(("MASTG", "MASVS", "MASWE", "contributing", "donate", "Profiles")):
