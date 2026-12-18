@@ -43,7 +43,16 @@ def on_pre_page(page, config, files):
     except KeyError:
         return page
 
-    src_path = page.file.src_path
+    src_path = page.file.src_uri
+
+    if src_path.startswith('contributing/writing-content/'):
+        guide = src_path.removeprefix('contributing/writing-content/')
+        source = config['extra']['writing_sources'].get(guide)
+        if source == 'templates/legacy-style-guide.md':
+            page.edit_url = f'https://github.com/OWASP/mas-website/edit/main/{source}'
+        else:
+            page.edit_url = f'{edit_url_mastg}{source}' if source else ''
+        return page
 
     if src_path.startswith(("MASTG", "MASVS", "MASWE", "contributing", "donate", "Profiles")):
         edit_url = get_edit_url(src_path, edit_url_mastg, edit_url_masvs, edit_url_maswe)

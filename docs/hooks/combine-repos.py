@@ -2,8 +2,11 @@ from pathlib import Path
 
 import shutil
 import logging
-import os
+import posixpath
 import re
+
+from mkdocs.utils import meta
+from add_redirects import WRITING_GUIDE_REDIRECTS
 
 log = logging.getLogger('mkdocs')
 
@@ -12,6 +15,7 @@ def on_pre_build(config):
     docs_dir = Path("docs")
 
     mastg_repo = structure_mastg(docs_dir)
+    config['extra']['writing_sources'] = structure_writing_guides(mastg_repo, docs_dir)
     maswe_repo = structure_maswe(docs_dir)
     masvs_repo = structure_masvs(docs_dir)
 
@@ -156,31 +160,135 @@ def structure_mastg(docs_dir):
         ("Document/", "")
     ])
 
-    # Copy MASTG writing guidelines to contributing section
-    instructions_src = mastg_repo_dir / ".github" / "instructions"
-    instructions_dest = docs_dir / "contributing" / "writing-content"
-    
-    if instructions_src.exists():
-        log.info(f"Copying MASTG writing guidelines from {instructions_src} to {instructions_dest}")
-        clean_and_copy(instructions_src, instructions_dest)
-        
-        # Only copy mastg-*.instructions.md files and specific instruction files
-        # Remove any other files that might have been copied except for index.md
-        for file in instructions_dest.iterdir():
-            if file.is_file():
-                # Keep only .md files that are instructions
-                if not (file.suffix == ".md" and "instructions" in file.name) and file.name != "index.md":
-                    file.unlink()
-                    log.info(f"Removed non-instruction file: {file.name}")
-        # For any remaining instruction files, do a replacement of `name:` to `title:`
-        for file in instructions_dest.iterdir():
-            if file.is_file() and file.suffix == ".md" and "instructions" in file.name:
-                replace_in_file(file, "name:", "title:")
-    else:
-        log.warning(f"Instructions directory not found at {instructions_src}")
-
     return mastg_repo_dir
 
+
+MASTG_SOURCE = 'https://github.com/OWASP/mastg/blob/master'
+GUIDE_LINK = re.compile(r'(?<=\]\()[\w./-]+\.(?:md|jsonc)(?=[)#\s])')
+GUIDE_FENCE = re.compile(r'^[ \t>]*(?:`{3,}|~{3,})')
+
+
+def skill_guides(skills):
+    # References can be public even when the skill itself is an internal workflow.
+    for file in sorted([*skills.glob('*/SKILL.md'), *skills.glob('*/references/*.md')]):
+        content, front_matter = meta.get_data(file.read_text(encoding='utf-8'))
+        metadata = front_matter.get('metadata')
+        if not isinstance(metadata, dict) or metadata.get('publish') not in ('true', 'false'):
+            raise ValueError(f'{file}: expected metadata.publish to be "true" or "false" (quoted)')
+        if metadata['publish'] == 'false':
+            continue
+
+        path = file.relative_to(skills)
+        skill = path.parts[0]
+        filename = f'{skill}.md' if len(path.parts) == 2 else f'{skill}/{file.name}'
+        if Path(filename).stem.lower() in ('index', 'readme'):
+            raise ValueError(f'{file}: choose a guide name that does not overwrite a directory index')
+        heading, _, body = content.partition('\n')
+        if not heading.startswith('# ') or not heading[2:].strip():
+            raise ValueError(f'{file}: expected an H1 heading after the front matter')
+        skill_url = f'{MASTG_SOURCE}/.agents/skills/{skill}/SKILL.md'
+        body = body.lstrip('\n')  # Keep the indentation of a leading code fence.
+        # The old guides covered both topics. Keep a way to reach the sections that moved.
+        if filename == 'markdown-writing.md':
+            body = 'For writing style, see [Technical Writing](technical-writing.md#owasp-mas-style-guide-rules).\n\n' + body
+        elif filename == 'technical-writing.md':
+            body = 'For Markdown formatting, see [Style and Formatting for MASTG Markdown Files](markdown-writing.md).\n\n' + body
+        yield path.as_posix(), filename, f'''{heading}
+
+!!! info "About These Guidelines"
+    These guidelines are intended for contributors and maintainers of the OWASP MASTG.
+
+    They are also available as an [Agent Skill](https://agentskills.io/what-are-skills), allowing AI coding agents to follow the same instructions and conventions when contributing to the project.
+
+    You can find the original skill in the [MASTG repository]({skill_url}).
+
+{body}'''
+
+
+def legacy_guides(source):
+    # Keep the new URLs usable before MASTG switches to skills (OWASP/mas-website#122).
+    for file in sorted(source.glob('*.instructions.md')):
+        content, metadata = meta.get_data(file.read_text(encoding='utf-8'))
+        filename = WRITING_GUIDE_REDIRECTS.get(file.name, file.name.replace('.instructions.md', '.md'))
+        yield file.name, filename, f"# {metadata['name']}\n\n{content}"
+
+
+def rewrite_guide_links(content, path, pages, repo):
+    def replace_link(match):
+        target = posixpath.normpath(posixpath.join(posixpath.dirname(path), match[0]))
+        if target in pages:
+            return posixpath.relpath(pages[target], posixpath.dirname(pages[path]) or '.')
+        if target.startswith(('/', '../')) or not (repo / target).is_file():
+            return match[0]
+        if target.startswith(('.agents/skills/', '.github/instructions/')):
+            raise ValueError(f'{path}: link to unpublished guide {target}')
+        # Files such as AGENTS.md and the lint configuration live only in MASTG.
+        return f'{MASTG_SOURCE}/{target}'
+
+    # SuperFences closes a block with the same indentation, marker and length.
+    fence = None
+    lines = content.splitlines(keepends=True)
+    for i, line in enumerate(lines):
+        if fence is not None:
+            if line.rstrip() == fence:
+                fence = None
+        elif opening := GUIDE_FENCE.match(line):
+            fence = opening[0]
+        else:
+            lines[i] = GUIDE_LINK.sub(replace_link, line)
+    return ''.join(lines)
+
+
+def structure_writing_guides(mastg_repo_dir, docs_dir):
+    source = mastg_repo_dir / '.agents' / 'skills'
+    # Choose one source per checkout so a legacy file can't republish an internal skill.
+    using_skills = source.is_dir()
+    if using_skills:
+        guides = skill_guides(source)
+    else:
+        source = mastg_repo_dir / '.github' / 'instructions'
+        guides = legacy_guides(source)
+
+    destination = docs_dir / 'contributing' / 'writing-content'
+    # Resolve links only after every public source has a destination.
+    pages = {}
+    documents = {}
+    for path, filename, content in guides:
+        if filename in documents or filename in WRITING_GUIDE_REDIRECTS:
+            raise ValueError(f'{path}: duplicate writing guide URL for {filename}')
+        pages[(source / path).relative_to(mastg_repo_dir).as_posix()] = filename
+        documents[filename] = content
+
+    if destination.exists():
+        shutil.rmtree(destination)
+    destination.mkdir(parents=True)
+    # Keep the existing section anchors on the Writing Content landing page.
+    links = {'Core Content Types': [], 'Scripts and Automation': [], 'General Guidelines': []}
+    for path, filename in pages.items():
+        content = documents[filename]
+        title = content.partition('\n')[0].removeprefix('# ')
+        if filename.startswith('mastg-demo-tooling/'):
+            section = 'Scripts and Automation'
+        elif filename.startswith('mastg-'):
+            section = 'Core Content Types'
+        else:
+            section = 'General Guidelines'
+        links[section].append(f'- [{title}]({filename})')
+        output = destination / filename
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(rewrite_guide_links(content, path, pages, mastg_repo_dir), encoding='utf-8')
+
+    templates = Path(__file__).parents[2] / 'templates'
+    if not using_skills:
+        # The original Style Guide lives in mas-website until OWASP/mas-website#122.
+        shutil.copyfile(templates / 'legacy-style-guide.md', destination / 'technical-writing.md')
+        pages['templates/legacy-style-guide.md'] = 'technical-writing.md'
+        links['General Guidelines'].append('- [Style Guide](technical-writing.md)')
+
+    sections = [f'### {name}\n\n' + '\n'.join(sorted(items)) for name, items in links.items() if items]
+    index = (templates / 'writing-content.md').read_text(encoding='utf-8').replace('<!-- guides -->', '\n\n'.join(sections))
+    (destination / 'index.md').write_text(index, encoding='utf-8')
+    return {filename: path for path, filename in pages.items()}
 
 
 def locate_external_repo(repo_name):
