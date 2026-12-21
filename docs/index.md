@@ -86,6 +86,9 @@ The OWASP MASVS and MASTG are trusted by the following platform providers and st
 <a href="MASTG/0x02c-Acknowledgements/#our-mas-advocates">
 <img src="assets/vulnit-logo.png" style="width: 250px; border-radius: 5px;" />
 </a>
+<a href="MASTG/0x02c-Acknowledgements/#our-mas-advocates">
+<img src="assets/redguard-logo.png" style="width: 250px; border-radius: 5px; background: #fff; padding: 12px 16px; box-sizing: border-box;" />
+</a>
 </div>
 
 </div>
