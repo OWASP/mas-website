@@ -590,3 +590,10 @@ table.dataTable th {
   box-shadow: none;
 }
 
+
+/* Long files embedded in MASTG demo pages scroll inside the block instead of
+   pushing the rest of the page far below. */
+.md-typeset .embedded-file pre {
+  max-height: 30rem;
+  overflow-y: auto;
+}
