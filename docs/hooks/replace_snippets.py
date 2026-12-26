@@ -1,6 +1,5 @@
 import logging
 import re
-import os
 import mkdocs.plugins
 
 log = logging.getLogger('mkdocs')
@@ -13,15 +12,14 @@ log = logging.getLogger('mkdocs')
 @mkdocs.plugins.event_priority(-40)
 def on_page_markdown(markdown, page, **kwargs):
     path = page.file.src_uri
-    filename = os.path.basename(path)
 
-    # Only apply the transformation if the page is a demo file
-    if "MASTG-DEMO-" in filename:
+    # Only apply the transformation to MASTG pages. The contributing pages show the {{ }} syntax as an example
+    if path.startswith("MASTG/"):
         def replace_placeholder(match):
             files = match.group(1).split('#')
             if len(files) == 1:
                 filename = files[0].strip()
-                return f'```py linenums="1" title="{filename}"\n--8<-- "{filename}"\n```'
+                return f'```{{ .py .mas-scrollable-code linenums="1" title="{filename}" }}\n--8<-- "{filename}"\n```'
             else:
                 tabbed_content = ""
                 for file in files:
@@ -33,7 +31,7 @@ def on_page_markdown(markdown, page, **kwargs):
                     elif language == "sh":
                         language = "shell"
                     tabbed_content += f'=== "{title}"\n\n'
-                    tabbed_content += f'    ```{language} linenums="1"\n'
+                    tabbed_content += f'    ```{{ .{language} .mas-scrollable-code linenums="1" }}\n'
                     tabbed_content += f'    --8<-- "{file}"\n'
                     tabbed_content += f'    ```\n\n'
                 return tabbed_content
@@ -41,5 +39,5 @@ def on_page_markdown(markdown, page, **kwargs):
         updated_markdown = re.sub(r'\{\{\s*(.*?)\s*\}\}', replace_placeholder, markdown)
         return updated_markdown
 
-    # If the page is not a demo, return the original markdown unchanged
+    # For all other pages, return the original markdown unchanged
     return markdown
