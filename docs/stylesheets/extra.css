@@ -590,3 +590,51 @@ table.dataTable th {
   box-shadow: none;
 }
 
+/* Limit the height of embedded files (code, logs, outputs) on demo pages and make them scrollable.
+   The class is added in docs/hooks/replace_snippets.py. Shorter files keep their natural height. */
+.mas-scrollable-code {
+  --mas-code-max-lines: 30;
+}
+
+/* The row holding the line numbers and the code scrolls as a whole, in both directions. This keeps the
+   line numbers aligned and the horizontal scrollbar visible. The file name is in a separate row above. */
+.mas-scrollable-code > .highlighttable > tbody > tr:last-child {
+  /* A line of code is 1.4 (line height) * 0.85em (font size) high; 1.3em is the vertical padding */
+  max-height: calc(var(--mas-code-max-lines) * 1.4 * 0.85em + 1.3em);
+  overflow: auto;
+}
+
+.mas-scrollable-code > .highlighttable .linenos {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  /* Grow with the content instead of the row, which would cut off the background when scrolling */
+  align-self: flex-start;
+}
+
+.mas-scrollable-code > .highlighttable .code {
+  min-width: max-content;
+}
+
+.mas-scrollable-code > .highlighttable .code code {
+  overflow: visible;
+}
+
+/* Position the copy button relative to the whole block so that it doesn't scroll away */
+.mas-scrollable-code > .highlighttable {
+  position: relative;
+}
+
+.mas-scrollable-code > .highlighttable .code pre {
+  position: static;
+}
+
+.mas-scrollable-code .md-code__nav {
+  right: 1.25em; /* Leave room for the vertical scrollbar */
+}
+
+@media print {
+  .mas-scrollable-code > .highlighttable > tbody > tr:last-child {
+    max-height: none;
+  }
+}

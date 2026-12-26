@@ -21,7 +21,7 @@ def on_page_markdown(markdown, page, **kwargs):
             files = match.group(1).split('#')
             if len(files) == 1:
                 filename = files[0].strip()
-                return f'```py linenums="1" title="{filename}"\n--8<-- "{filename}"\n```'
+                return f'```{{ .py .mas-scrollable-code linenums="1" title="{filename}" }}\n--8<-- "{filename}"\n```'
             else:
                 tabbed_content = ""
                 for file in files:
@@ -33,7 +33,7 @@ def on_page_markdown(markdown, page, **kwargs):
                     elif language == "sh":
                         language = "shell"
                     tabbed_content += f'=== "{title}"\n\n'
-                    tabbed_content += f'    ```{language} linenums="1"\n'
+                    tabbed_content += f'    ```{{ .{language} .mas-scrollable-code linenums="1" }}\n'
                     tabbed_content += f'    --8<-- "{file}"\n'
                     tabbed_content += f'    ```\n\n'
                 return tabbed_content
