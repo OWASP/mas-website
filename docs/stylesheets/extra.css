@@ -590,7 +590,7 @@ table.dataTable th {
   box-shadow: none;
 }
 
-/* Limit the height of embedded files (code, logs, outputs) on demo pages and make them scrollable.
+/* Limit the height of embedded files (code, logs, outputs) on MASTG pages and make them scrollable.
    The class is added in docs/hooks/replace_snippets.py. Shorter files keep their natural height. */
 .mas-scrollable-code {
   --mas-code-max-lines: 30;
